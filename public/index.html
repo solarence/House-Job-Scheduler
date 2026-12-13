@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job & QR Scheduler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="settings.js"></script>
+    <style>
+        .scan-me-script {
+            font-family: 'Georgia', 'Palatino Linotype', 'Book Antiqua', serif;
+            font-style: italic;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+
+        .qr-label-stack {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            width: 200px;
+            margin: 0 auto;
+        }
+
+        .qr-job-under {
+            width: 200px;
+            max-width: 200px;
+            box-sizing: border-box;
+            text-align: center;
+            line-height: 1.25;
+            overflow-wrap: break-word;
+            word-break: break-word;
+        }
+
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                position: fixed;
+                left: 50%;
+                top: 30%;
+                transform: translate(-50%, -30%);
+                text-align: center;
+                border: 2px solid #000;
+                padding: 24px;
+                border-radius: 12px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+
+    <!-- ==================== VIEW 1: QR SCAN LANDING PAGE ==================== -->
+    <div id="view-scan" class="hidden min-h-screen flex items-center justify-center p-4 bg-emerald-50">
+        <div class="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 text-center border border-emerald-200">
+            <div id="scan-loading" class="py-8">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                <p class="text-slate-600 font-medium">Scheduling activity...</p>
+            </div>
+
+            <div id="scan-success" class="hidden">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 mb-2">This activity has been scheduled</h1>
+                <p class="text-slate-500 text-sm mb-4">You may close this page</p>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6">
+                    <p class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                        Scheduled Job <span id="scanned-job-code" class="ml-1 text-slate-600"></span>
+                    </p>
+                    <p id="scanned-job-title" class="text-lg font-bold text-slate-800"></p>
+                    <p id="scanned-job-meta" class="text-xs text-slate-500 mt-1"></p>
+                </div>
+
+                <div class="flex gap-3 justify-center">
+                    <button onclick="cancelScannedJob()" class="flex-1 py-3 px-4 bg-rose-100 hover:bg-rose-200 text-rose-700 font-semibold rounded-xl transition">
+                        Cancel
+                    </button>
+                    <button onclick="closeScanPage()" class="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl transition">
+                        Close
+                    </button>
+                </div>
+            </div>
+
+            <div id="scan-cancelled" class="hidden">
+                <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </div>
+                <h1 class="text-xl font-bold text-slate-900 mb-2">Activity Cancelled</h1>
+                <p class="text-slate-500 text-sm mb-6">The scanned job was removed from the schedule.</p>
+                <button onclick="closeScanPage()" class="w-full py-3 px-4 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl transition">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW 2: ACCOUNT SELECTOR ==================== -->
+    <div id="view-login" class="min-h-screen flex flex-col items-center justify-center p-6">
+        <div class="max-w-lg w-full text-center">
+            <h1 id="login-app-title" class="text-3xl font-extrabold text-slate-900 mb-2">Household Job System</h1>
+            <p class="text-slate-500 mb-8">Select an account to continue</p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <button onclick="loginAs('viewer')" class="group bg-white hover:bg-purple-50 border-2 border-slate-200 hover:border-purple-500 rounded-2xl p-8 shadow-sm hover:shadow-md transition flex flex-col items-center">
+                    <div id="login-viewer-initial" class="w-20 h-20 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-3xl font-bold mb-4 group-hover:scale-105 transition">
+                        J
+                    </div>
+                    <span id="login-viewer-name" class="text-2xl font-bold text-slate-800">Jade</span>
+                    <span class="text-xs text-slate-400 mt-1">View Job Statuses</span>
+                </button>
+
+                <button onclick="loginAs('admin')" class="group bg-white hover:bg-blue-50 border-2 border-slate-200 hover:border-blue-500 rounded-2xl p-8 shadow-sm hover:shadow-md transition flex flex-col items-center">
+                    <div id="login-admin-initial" class="w-20 h-20 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-3xl font-bold mb-4 group-hover:scale-105 transition">
+                        T
+                    </div>
+                    <span id="login-admin-name" class="text-2xl font-bold text-slate-800">Todd</span>
+                    <span class="text-xs text-slate-400 mt-1">Full Settings & Execution</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW 3: VIEWER DASHBOARD ==================== -->
+    <div id="view-viewer" class="hidden max-w-4xl mx-auto p-4 sm:p-6">
+        <header class="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm mb-6 border border-slate-200">
+            <div class="flex items-center gap-3">
+                <div id="viewer-header-initial" class="w-10 h-10 rounded-full bg-purple-600 text-white flex items-center justify-center font-bold">J</div>
+                <div>
+                    <h1 id="viewer-header-title" class="text-xl font-bold text-slate-900">Jade's Job Overview</h1>
+                    <p class="text-xs text-slate-500">Tap a scheduled, paused, or cancelled job for details</p>
+                </div>
+            </div>
+            <button onclick="logout()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition">
+                Switch Account
+            </button>
+        </header>
+
+        <div id="viewer-jobs-list" class="space-y-3"></div>
+    </div>
+
+    <!-- ==================== VIEW 4: ADMIN DASHBOARD ==================== -->
+    <div id="view-admin" class="hidden max-w-5xl mx-auto p-4 sm:p-6">
+        <header class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl shadow-sm mb-6 border border-slate-200">
+            <div class="flex items-center gap-3">
+                <div id="admin-header-initial" class="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold">T</div>
+                <div>
+                    <h1 id="admin-header-title" class="text-xl font-bold text-slate-900">Todd's Control Panel</h1>
+                    <p class="text-xs text-slate-500">Full Settings, Programs & Job Management</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openAddProgramModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                    <span>+ Add Program</span>
+                </button>
+                <button onclick="openSettingsModal()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
+                    Names & Settings
+                </button>
+                <button onclick="logout()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition">
+                    Switch Account
+                </button>
+            </div>
+        </header>
+
+        <div class="flex gap-2 mb-6 border-b border-slate-200 pb-2">
+            <button id="tab-btn-jobs" onclick="switchAdminTab('jobs')" class="px-4 py-2 rounded-lg font-semibold text-sm bg-blue-600 text-white">
+                Scheduled & Active Jobs
+            </button>
+            <button id="tab-btn-programs" onclick="switchAdminTab('programs')" class="px-4 py-2 rounded-lg font-semibold text-sm bg-white text-slate-600 hover:bg-slate-200">
+                Programs & QR Codes
+            </button>
+        </div>
+
+        <div id="admin-tab-jobs" class="space-y-3"></div>
+        <div id="admin-tab-programs" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+    <div id="modal-settings" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h2 class="text-xl font-bold text-slate-900 mb-1">Settings & QR Address</h2>
+            <p class="text-xs text-slate-500 mb-4">Overrides <code class="bg-slate-100 px-1 rounded">settings.js</code> in this browser, or edit <code class="bg-slate-100 px-1 rounded">public/settings.js</code> directly.</p>
+            <form onsubmit="saveBrowserSettings(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">System Title</label>
+                    <input type="text" id="set-app-title" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Viewer Name</label>
+                        <input type="text" id="set-viewer-name" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Admin Name</label>
+                        <input type="text" id="set-admin-name" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">QR Code Link Mode</label>
+                    <select id="set-address-mode" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="auto">Auto (Current Browser Address)</option>
+                        <option value="local">Local IP (Use Local URL below)</option>
+                        <option value="public">Public Facing (Use Public URL below)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Local IP Base URL</label>
+                    <input type="text" id="set-local-url" placeholder="http://192.168.1.50:8182" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Public Base URL</label>
+                    <input type="text" id="set-public-url" placeholder="https://chores.example.com" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="resetBrowserSettings()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl">Reset</button>
+                    <button type="button" onclick="closeModal('modal-settings')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl">Cancel</button>
+                    <button type="submit" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl">Apply</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-add-program" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h2 class="text-xl font-bold text-slate-900 mb-4">Add New Program</h2>
+            <form id="form-add-program" onsubmit="submitProgram(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Description (Job)</label>
+                    <input type="text" id="prog-desc" placeholder="e.g., Put out" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">What (Item)</label>
+                    <input type="text" id="prog-item" placeholder="e.g., the trash can" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Where (Location)</label>
+                    <input type="text" id="prog-loc" placeholder="e.g., kitchen" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Frequency</label>
+                        <select id="prog-freq" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="Once only">Once only</option>
+                            <option value="Daily">Daily</option>
+                            <option value="Weekly">Weekly</option>
+                            <option value="Fortnightly">Fortnightly</option>
+                            <option value="Monthly">Monthly</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Time to Complete</label>
+                        <input type="text" id="prog-time" placeholder="e.g., 5 mins" required class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeModal('modal-add-program')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl">Cancel</button>
+                    <button type="submit" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl">Save Program</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-qr" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div id="print-area" class="bg-white p-3">
+                <div class="qr-label-stack">
+                    <p class="scan-me-script text-2xl text-slate-900 mb-1.5">Scan Me!</p>
+                    <div id="qr-canvas" class="flex justify-center"></div>
+                    <p id="qr-label-job" class="qr-job-under text-sm font-semibold text-slate-900 mt-1.5"></p>
+                </div>
+                <p id="qr-label-sub" class="text-xs text-slate-500 mt-3"></p>
+                <p id="qr-label-url" class="text-[11px] font-mono text-slate-400 mt-1 break-all"></p>
+                <p id="qr-localhost-warning" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2">
+                    QR uses localhost—phones cannot scan localhost. Set Local IP or Public URL in settings.
+                </p>
+            </div>
+            <div class="flex gap-3 mt-4">
+                <button onclick="closeModal('modal-qr')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl">Close</button>
+                <button onclick="window.print()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl">Print QR</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-admin-job" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h2 id="admin-modal-title" class="text-xl font-bold text-slate-900 mb-1"></h2>
+            <p id="admin-modal-subtitle" class="text-xs text-slate-500 mb-4"></p>
+
+            <div id="admin-undertake-box" class="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-4">
+                <p class="font-semibold text-blue-900 mb-3 text-center">Undertake the job?</p>
+                <div class="flex gap-3">
+                    <button onclick="adminAction('active', { pauseReason: null, resumeDate: null })" class="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Yes, Start Now</button>
+                    <button onclick="closeModal('modal-admin-job')" class="flex-1 py-2 bg-white border border-blue-300 text-blue-700 font-semibold rounded-lg">Not Yet</button>
+                </div>
+            </div>
+
+            <div class="space-y-3 border-t border-slate-200 pt-4">
+                <p class="text-xs font-bold uppercase text-slate-400">Job Controls & Status Actions</p>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="toggleSubForm('pause-form')" class="py-2 px-3 bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold rounded-xl text-sm">
+                        Pause Job
+                    </button>
+                    <button onclick="toggleSubForm('postpone-form')" class="py-2 px-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-semibold rounded-xl text-sm">
+                        Postpone (%)
+                    </button>
+                    <button onclick="toggleSubForm('schedule-form')" class="py-2 px-3 bg-cyan-100 hover:bg-cyan-200 text-cyan-800 font-semibold rounded-xl text-sm">
+                        Schedule Date
+                    </button>
+                    <button onclick="adminAction('completed', { pauseReason: null, resumeDate: null })" class="py-2 px-3 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-semibold rounded-xl text-sm">
+                        Mark Completed
+                    </button>
+                </div>
+
+                <div id="pause-form" class="hidden bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-900 mb-1">Reason for pausing (required)</label>
+                        <input type="text" id="input-pause-reason" placeholder="Why is this job being paused?" class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-amber-900 mb-1">Resumption date (required)</label>
+                        <input type="date" id="input-pause-resume-date" class="w-full border border-amber-300 rounded-lg p-2 text-sm bg-white">
+                    </div>
+                    <button onclick="submitPause()" class="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold">Confirm Pause</button>
+                </div>
+
+                <div id="postpone-form" class="hidden bg-indigo-50 p-3 rounded-xl space-y-2">
+                    <label class="block text-xs font-bold text-indigo-900">Completion Percentage (%)</label>
+                    <div class="flex gap-2">
+                        <input type="number" id="input-postpone-pct" min="0" max="99" value="50" class="w-full border border-indigo-200 rounded-lg p-2 text-sm">
+                        <button onclick="submitPostpone()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold">Save</button>
+                    </div>
+                </div>
+
+                <div id="schedule-form" class="hidden bg-cyan-50 p-3 rounded-xl space-y-2">
+                    <label class="block text-xs font-bold text-cyan-900">Select Scheduled Date</label>
+                    <div class="flex gap-2">
+                        <input type="date" id="input-schedule-date" class="w-full border border-cyan-200 rounded-lg p-2 text-sm">
+                        <button onclick="submitScheduleDate()" class="px-4 py-2 bg-cyan-600 text-white rounded-lg text-sm font-semibold">Set</button>
+                    </div>
+                </div>
+
+                <button onclick="toggleSubForm('cancel-form')" class="w-full py-2 px-3 bg-rose-100 hover:bg-rose-200 text-rose-700 font-semibold rounded-xl text-sm">
+                    Cancel Job
+                </button>
+
+                <div id="cancel-form" class="hidden bg-rose-50 p-3 rounded-xl space-y-2">
+                    <label class="block text-xs font-bold text-rose-900">Why is this job being cancelled? (required)</label>
+                    <input type="text" id="input-cancel-reason" placeholder="Enter reason..." class="w-full border border-rose-200 rounded-lg p-2 text-sm bg-white">
+                    <button onclick="submitCancel()" class="w-full py-2 bg-rose-600 text-white rounded-lg text-sm font-semibold">Confirm Cancellation</button>
+                </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                <button onclick="deleteJobForever()" class="text-xs text-slate-400 hover:text-rose-600 underline">Delete Record</button>
+                <button onclick="closeModal('modal-admin-job')" class="px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-xl">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-viewer-detail" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h2 id="viewer-detail-title" class="text-xl font-bold text-slate-900 mb-2"></h2>
+            <div id="viewer-detail-body" class="p-4 rounded-xl mb-6 text-sm"></div>
+            <div id="viewer-detail-actions" class="flex gap-3"></div>
+        </div>
+    </div>
+
+    <script>
+        const SETTINGS_OVERRIDE_KEY = 'chore_scheduler_settings_override_v2';
+        let appSettings = {
+            appTitle: 'Household Job System',
+            viewerName: 'Jade',
+            adminName: 'Todd',
+            addressMode: 'auto',
+            localUrl: '',
+            publicUrl: ''
+        };
+
+        let appData = { lastCodeNum: 1, programs: [], jobs: [] };
+        let currentUser = null;
+        let activeJobId = null;
+        let lastScannedJobId = null;
+
+        function loadSettings() {
+            const fileSettings = window.APP_SETTINGS || {};
+            let override = {};
+            try {
+                const raw = localStorage.getItem(SETTINGS_OVERRIDE_KEY);
+                if (raw) override = JSON.parse(raw);
+            } catch (e) {}
+
+            appSettings = {
+                appTitle: (override.appTitle || fileSettings.appTitle || 'Household Job System').trim(),
+                viewerName: (override.viewerName || fileSettings.viewerName || 'Jade').trim(),
+                adminName: (override.adminName || fileSettings.adminName || 'Todd').trim(),
+                addressMode: (override.addressMode || fileSettings.addressMode || 'auto').trim(),
+                localUrl: (override.localUrl || fileSettings.localUrl || '').trim(),
+                publicUrl: (override.publicUrl || fileSettings.publicUrl || '').trim()
+            };
+            applyGlobalNames();
+        }
+
+        function getInitial(name) {
+            return (name && name.trim().charAt(0).toUpperCase()) || '?';
+        }
+
+        function applyGlobalNames() {
+            const vName = appSettings.viewerName;
+            const aName = appSettings.adminName;
+
+            document.title = `${vName} & ${aName} - Job & QR Scheduler`;
+            document.getElementById('login-app-title').textContent = appSettings.appTitle;
+
+            document.getElementById('login-viewer-name').textContent = vName;
+            document.getElementById('login-viewer-initial').textContent = getInitial(vName);
+
+            document.getElementById('login-admin-name').textContent = aName;
+            document.getElementById('login-admin-initial').textContent = getInitial(aName);
+
+            document.getElementById('viewer-header-initial').textContent = getInitial(vName);
+            document.getElementById('viewer-header-title').textContent = `${vName}'s Job Overview`;
+
+            document.getElementById('admin-header-initial').textContent = getInitial(aName);
+            document.getElementById('admin-header-title').textContent = `${aName}'s Control Panel`;
+        }
+
+        function openSettingsModal() {
+            document.getElementById('set-app-title').value = appSettings.appTitle;
+            document.getElementById('set-viewer-name').value = appSettings.viewerName;
+            document.getElementById('set-admin-name').value = appSettings.adminName;
+            document.getElementById('set-address-mode').value = appSettings.addressMode;
+            document.getElementById('set-local-url').value = appSettings.localUrl;
+            document.getElementById('set-public-url').value = appSettings.publicUrl;
+            document.getElementById('modal-settings').classList.remove('hidden');
+        }
+
+        function saveBrowserSettings(e) {
+            e.preventDefault();
+            const updated = {
+                appTitle: document.getElementById('set-app-title').value.trim(),
+                viewerName: document.getElementById('set-viewer-name').value.trim(),
+                adminName: document.getElementById('set-admin-name').value.trim(),
+                addressMode: document.getElementById('set-address-mode').value,
+                localUrl: document.getElementById('set-local-url').value.trim(),
+                publicUrl: document.getElementById('set-public-url').value.trim()
+            };
+            localStorage.setItem(SETTINGS_OVERRIDE_KEY, JSON.stringify(updated));
+            loadSettings();
+            closeModal('modal-settings');
+            if (currentUser === 'viewer') renderViewerView();
+            if (currentUser === 'admin') renderAdminView();
+        }
+
+        function resetBrowserSettings() {
+            localStorage.removeItem(SETTINGS_OVERRIDE_KEY);
+            loadSettings();
+            closeModal('modal-settings');
+            if (currentUser === 'viewer') renderViewerView();
+            if (currentUser === 'admin') renderAdminView();
+        }
+
+        function nextCode(data) {
+            const maxExisting = (data.programs || []).reduce((max, p) => {
+                const n = parseInt(p.code, 10);
+                return Number.isFinite(n) && n > max ? n : max;
+            }, 0);
+            const currentLast = typeof data.lastCodeNum === 'number' ? data.lastCodeNum : maxExisting;
+            const n = Math.max(currentLast, maxExisting) + 1;
+            return String(n).padStart(4, '0');
+        }
+
+        function formatJobSentence(job) {
+            const desc = (job.description || '').trim();
+            const item = (job.item || '').trim();
+            const loc = (job.location || '').trim();
+            const locPrefix = loc.toLowerCase().startsWith('the ') || loc.toLowerCase().startsWith('in ') ? loc : `in the ${loc}`;
+            return `${desc} ${item} ${locPrefix}`.trim();
+        }
+
+        function formatFancyDate(dateStr) {
+            if (!dateStr) return 'an upcoming date';
+            const [year, month, day] = dateStr.split('-').map(Number);
+            const target = new Date(year, month - 1, day);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+            const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+            const getOrdinal = (n) => {
+                const s = ['th', 'st', 'nd', 'rd'];
+                const v = n % 100;
+                return n + (s[(v - 20) % 10] || s[v] || s[0]);
+            };
+
+            const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+            let relativeDay = days[target.getDay()];
+            if (diffDays === 0) relativeDay = 'today';
+            else if (diffDays === 1) relativeDay = 'tomorrow';
+            else if (diffDays > 1 && diffDays < 7) relativeDay = `this ${days[target.getDay()]}`;
+            else if (diffDays >= 7 && diffDays < 14) relativeDay = `next ${days[target.getDay()]}`;
+
+            return `${getOrdinal(day)} of ${months[month - 1]} (${relativeDay})`;
+        }
+
+        function extractScanCode(searchString) {
+            if (!searchString || !searchString.startsWith('?')) return null;
+            const raw = searchString.slice(1).split('&')[0];
+            if (/^\d{4}$/.test(raw)) return raw;
+            const params = new URLSearchParams(searchString);
+            const c = params.get('code');
+            return c && /^\d{4}$/.test(c) ? c : null;
+        }
+
+        async function fetchData() {
+            const res = await fetch('/api/data');
+            appData = await res.json();
+            if (!Array.isArray(appData.programs)) appData.programs = [];
+            if (!Array.isArray(appData.jobs)) appData.jobs = [];
+            appData.programs.forEach((p, idx) => {
+                if (!p.code) p.code = String(idx + 1).padStart(4, '0');
+            });
+            if (currentUser === 'viewer') renderViewerView();
+            if (currentUser === 'admin') renderAdminView();
+        }
+
+        async function init() {
+            loadSettings();
+            const scanCode = extractScanCode(window.location.search);
+            await fetchData();
+            if (scanCode) {
+                showView('view-scan');
+                await handleQrScan(scanCode);
+            } else {
+                showView('view-login');
+            }
+        }
+
+        async function handleQrScan(code) {
+            const prog = appData.programs.find(p => p.code === code);
+            const payload = prog
+                ? {
+                    programId: prog.id,
+                    code: prog.code,
+                    location: prog.location,
+                    item: prog.item,
+                    description: prog.description,
+                    frequency: prog.frequency,
+                    timeToComplete: prog.timeToComplete
+                }
+                : {
+                    code,
+                    location: 'General',
+                    item: 'Item',
+                    description: `Job ${code}`,
+                    frequency: 'Once only',
+                    timeToComplete: '10 mins'
+                };
+
+            try {
+                const res = await fetch('/api/jobs/schedule', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const job = await res.json();
+                if (!job.code) {
+                    await fetch(`/api/jobs/${job.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code })
+                    });
+                    job.code = code;
+                }
+                lastScannedJobId = job.id;
+
+                document.getElementById('scan-loading').classList.add('hidden');
+                document.getElementById('scan-success').classList.remove('hidden');
+                document.getElementById('scanned-job-code').textContent = `#${job.code}`;
+                document.getElementById('scanned-job-title').textContent = formatJobSentence(job);
+                document.getElementById('scanned-job-meta').textContent = `Est. Time: ${job.timeToComplete || 'N/A'} • Frequency: ${job.frequency}`;
+            } catch (err) {
+                alert('Error scheduling job from QR code.');
+            }
+        }
+
+        async function cancelScannedJob() {
+            if (!lastScannedJobId) return;
+            await fetch(`/api/jobs/${lastScannedJobId}`, { method: 'DELETE' });
+            document.getElementById('scan-success').classList.add('hidden');
+            document.getElementById('scan-cancelled').classList.remove('hidden');
+        }
+
+        function closeScanPage() {
+            window.close();
+            window.location.href = window.location.pathname;
+        }
+
+        function showView(viewId) {
+            ['view-scan', 'view-login', 'view-viewer', 'view-admin'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        async function loginAs(role) {
+            currentUser = role;
+            await fetchData();
+            if (role === 'viewer') {
+                showView('view-viewer');
+                renderViewerView();
+            } else {
+                showView('view-admin');
+                renderAdminView();
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            showView('view-login');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function getStatusBadge(job) {
+            const map = {
+                pending: 'bg-amber-100 text-amber-800 border-amber-200',
+                active: 'bg-blue-100 text-blue-800 border-blue-200',
+                paused: 'bg-orange-100 text-orange-800 border-orange-200',
+                postponed: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+                scheduled: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+                completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                cancelled: 'bg-rose-100 text-rose-800 border-rose-200'
+            };
+            let label = job.status.toUpperCase();
+            if (job.status === 'postponed') label += ` (${job.completionPercentage}%)`;
+            return `<span class="px-2.5 py-1 rounded-full text-xs font-bold border ${map[job.status] || 'bg-slate-100'}">${label}</span>`;
+        }
+
+        function renderViewerView() {
+            const list = document.getElementById('viewer-jobs-list');
+            if (appData.jobs.length === 0) {
+                list.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-400 border border-slate-200">No jobs recorded yet. Scan a QR code to schedule one!</div>`;
+                return;
+            }
+
+            list.innerHTML = appData.jobs.map(job => {
+                const isCancelled = job.status === 'cancelled';
+                const isScheduled = job.status === 'scheduled';
+                const isPaused = job.status === 'paused';
+                const clickable = isCancelled || isScheduled || isPaused;
+
+                const cardStyle = isCancelled
+                    ? 'bg-rose-50 border-rose-300 text-rose-900 hover:bg-rose-100 cursor-pointer'
+                    : isScheduled
+                        ? 'bg-white border-cyan-300 hover:bg-cyan-50 cursor-pointer'
+                        : isPaused
+                            ? 'bg-orange-50/70 border-orange-300 hover:bg-orange-100/70 cursor-pointer'
+                            : 'bg-white border-slate-200';
+
+                const dateStr = new Date(job.submittedDate).toLocaleDateString();
+
+                return `
+                    <div onclick="${clickable ? `openViewerDetail('${job.id}')` : ''}" class="p-4 rounded-2xl border shadow-sm transition flex items-center justify-between gap-4 ${cardStyle}">
+                        <div>
+                            <p class="font-bold text-base ${isCancelled ? 'text-rose-700' : 'text-slate-900'}">
+                                <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mr-1.5">${job.code || '----'}</span>${formatJobSentence(job)}
+                            </p>
+                            <p class="text-xs ${isCancelled ? 'text-rose-500' : 'text-slate-400'} mt-1">
+                                Submitted: ${dateStr} ${clickable ? '• Tap for details' : ''}
+                            </p>
+                        </div>
+                        <div class="shrink-0">
+                            ${getStatusBadge(job)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openViewerDetail(jobId) {
+            const job = appData.jobs.find(j => j.id === jobId);
+            if (!job) return;
+            activeJobId = job.id;
+
+            const titleEl = document.getElementById('viewer-detail-title');
+            const bodyEl = document.getElementById('viewer-detail-body');
+            const actionsEl = document.getElementById('viewer-detail-actions');
+
+            titleEl.textContent = formatJobSentence(job);
+
+            if (job.status === 'scheduled') {
+                bodyEl.className = 'p-4 rounded-xl mb-6 text-sm bg-cyan-50 text-cyan-900 border border-cyan-200';
+                bodyEl.innerHTML = `${appSettings.adminName} scheduled this job for: <br><strong class="text-base mt-1 block">${formatFancyDate(job.scheduledFor)}</strong>`;
+                actionsEl.innerHTML = `
+                    <button onclick="closeModal('modal-viewer-detail')" class="w-full py-2.5 bg-slate-800 text-white font-semibold rounded-xl">Close</button>
+                `;
+            } else if (job.status === 'paused') {
+                bodyEl.className = 'p-4 rounded-xl mb-6 text-sm bg-orange-50 text-orange-950 border border-orange-200 space-y-2';
+                bodyEl.innerHTML = `
+                    <div>
+                        <p class="font-bold text-orange-800 uppercase text-xs mb-0.5">Reason for Pausing:</p>
+                        <p class="text-base">${job.pauseReason || 'No reason provided.'}</p>
+                    </div>
+                    <div class="pt-2 border-t border-orange-200">
+                        <p class="font-bold text-orange-800 uppercase text-xs mb-0.5">Resumption Date:</p>
+                        <p class="text-base font-semibold">${formatFancyDate(job.resumeDate)}</p>
+                    </div>
+                `;
+                actionsEl.innerHTML = `
+                    <button onclick="closeModal('modal-viewer-detail')" class="w-full py-2.5 bg-slate-800 text-white font-semibold rounded-xl">Close</button>
+                `;
+            } else if (job.status === 'cancelled') {
+                bodyEl.className = 'p-4 rounded-xl mb-6 text-sm bg-rose-50 text-rose-900 border border-rose-200';
+                bodyEl.innerHTML = `
+                    <p class="font-bold text-rose-700 uppercase text-xs mb-1">Cancellation Reason:</p>
+                    <p class="text-base">${job.cancelReason || 'No reason provided.'}</p>
+                `;
+                actionsEl.innerHTML = `
+                    <button onclick="rescheduleFromViewer('${job.id}')" class="flex-1 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-xl">Reschedule</button>
+                    <button onclick="closeModal('modal-viewer-detail')" class="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-xl">Close</button>
+                `;
+            }
+
+            document.getElementById('modal-viewer-detail').classList.remove('hidden');
+        }
+
+        async function rescheduleFromViewer(jobId) {
+            await fetch(`/api/jobs/${jobId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: 'pending',
+                    cancelReason: null,
+                    pauseReason: null,
+                    resumeDate: null,
+                    submittedDate: new Date().toISOString()
+                })
+            });
+            closeModal('modal-viewer-detail');
+            await fetchData();
+        }
+
+        function switchAdminTab(tab) {
+            const isJobs = tab === 'jobs';
+            document.getElementById('admin-tab-jobs').classList.toggle('hidden', !isJobs);
+            document.getElementById('admin-tab-programs').classList.toggle('hidden', isJobs);
+
+            document.getElementById('tab-btn-jobs').className = isJobs
+                ? 'px-4 py-2 rounded-lg font-semibold text-sm bg-blue-600 text-white'
+                : 'px-4 py-2 rounded-lg font-semibold text-sm bg-white text-slate-600 hover:bg-slate-200';
+
+            document.getElementById('tab-btn-programs').className = !isJobs
+                ? 'px-4 py-2 rounded-lg font-semibold text-sm bg-blue-600 text-white'
+                : 'px-4 py-2 rounded-lg font-semibold text-sm bg-white text-slate-600 hover:bg-slate-200';
+        }
+
+        function renderAdminView() {
+            const jobsList = document.getElementById('admin-tab-jobs');
+            if (appData.jobs.length === 0) {
+                jobsList.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-400 border border-slate-200">No jobs in the queue. Add a program and scan its QR code!</div>`;
+            } else {
+                jobsList.innerHTML = appData.jobs.map(job => {
+                    const submitted = new Date(job.submittedDate).toLocaleDateString();
+                    let extraInfo = '';
+                    if (job.status === 'scheduled' && job.scheduledFor) {
+                        extraInfo = ` • Scheduled: ${formatFancyDate(job.scheduledFor)}`;
+                    } else if (job.status === 'paused') {
+                        extraInfo = ` • Reason: ${job.pauseReason || 'N/A'} • Resumes: ${formatFancyDate(job.resumeDate)}`;
+                    } else if (job.status === 'cancelled' && job.cancelReason) {
+                        extraInfo = ` • Reason: ${job.cancelReason}`;
+                    }
+
+                    return `
+                        <div onclick="openAdminJobModal('${job.id}')" class="bg-white hover:bg-blue-50/50 border border-slate-200 hover:border-blue-400 p-4 rounded-2xl shadow-sm cursor-pointer transition flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <p class="font-bold text-slate-900">
+                                    <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mr-1.5">${job.code || '----'}</span>${formatJobSentence(job)} - <span class="font-normal text-slate-500 text-sm">${submitted}</span> - <span class="text-sm">status: ${job.status}</span>
+                                </p>
+                                <p class="text-xs text-slate-400 mt-1">
+                                    Time: ${job.timeToComplete || 'N/A'} • Freq: ${job.frequency}${extraInfo}
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                ${getStatusBadge(job)}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const progList = document.getElementById('admin-tab-programs');
+            if (appData.programs.length === 0) {
+                progList.innerHTML = `<div class="col-span-2 bg-white p-8 rounded-2xl text-center text-slate-400 border border-slate-200">No programs created yet. Click "+ Add Program" above.</div>`;
+            } else {
+                progList.innerHTML = appData.programs.map(p => `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-start gap-2">
+                                <h3 class="font-bold text-lg text-slate-900">
+                                    <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mr-1.5">${p.code}</span>${formatJobSentence(p)}
+                                </h3>
+                                <button onclick="deleteProgram('${p.id}')" class="text-xs text-rose-500 hover:underline">Delete</button>
+                            </div>
+                            <div class="mt-2 flex flex-wrap gap-2 text-xs text-slate-600">
+                                <span class="bg-slate-100 px-2.5 py-1 rounded-md">Where: <b>${p.location}</b></span>
+                                <span class="bg-slate-100 px-2.5 py-1 rounded-md">What: <b>${p.item}</b></span>
+                                <span class="bg-slate-100 px-2.5 py-1 rounded-md">Freq: <b>${p.frequency}</b></span>
+                                <span class="bg-slate-100 px-2.5 py-1 rounded-md">Time: <b>${p.timeToComplete}</b></span>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-slate-100 flex gap-2">
+                            <button onclick="openQrModal('${p.id}')" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition">
+                                View / Print QR Code
+                            </button>
+                            <button onclick="manualScheduleProgram('${p.id}')" class="py-2 px-3 bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs font-semibold rounded-xl transition">
+                                Test Trigger
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function openAddProgramModal() {
+            document.getElementById('form-add-program').reset();
+            document.getElementById('modal-add-program').classList.remove('hidden');
+        }
+
+        async function submitProgram(e) {
+            e.preventDefault();
+            const code = nextCode(appData);
+            const payload = {
+                code,
+                description: document.getElementById('prog-desc').value,
+                item: document.getElementById('prog-item').value,
+                location: document.getElementById('prog-loc').value,
+                frequency: document.getElementById('prog-freq').value,
+                timeToComplete: document.getElementById('prog-time').value
+            };
+
+            await fetch('/api/programs', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            closeModal('modal-add-program');
+            switchAdminTab('programs');
+            await fetchData();
+        }
+
+        async function deleteProgram(id) {
+            await fetch(`/api/programs/${id}`, { method: 'DELETE' });
+            await fetchData();
+        }
+
+        async function manualScheduleProgram(programId) {
+            const prog = appData.programs.find(p => p.id === programId);
+            await fetch('/api/jobs/schedule', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ programId, code: prog ? prog.code : undefined })
+            });
+            switchAdminTab('jobs');
+            await fetchData();
+        }
+
+        function getConfiguredBaseUrl() {
+            let rawBase = '';
+            if (appSettings.addressMode === 'local' && appSettings.localUrl) {
+                rawBase = appSettings.localUrl;
+            } else if (appSettings.addressMode === 'public' && appSettings.publicUrl) {
+                rawBase = appSettings.publicUrl;
+            } else {
+                rawBase = `${window.location.origin}${window.location.pathname}`;
+            }
+
+            rawBase = rawBase.replace(/\/+$/, '');
+            if (!/^https?:\/\//i.test(rawBase)) {
+                rawBase = `http://${rawBase}`;
+            }
+
+            try {
+                const parsed = new URL(rawBase);
+                if (!parsed.pathname || parsed.pathname === '') {
+                    parsed.pathname = window.location.pathname || '/';
+                }
+                return `${parsed.origin}${parsed.pathname}`;
+            } catch (e) {
+                return `${window.location.origin}${window.location.pathname}`;
+            }
+        }
+
+        function buildShortScanUrl(code) {
+            return `${getConfiguredBaseUrl()}?${code}`;
+        }
+
+        function openQrModal(programId) {
+            const prog = appData.programs.find(p => p.id === programId);
+            if (!prog) return;
+
+            const shortUrl = buildShortScanUrl(prog.code);
+            document.getElementById('qr-label-job').textContent = formatJobSentence(prog);
+            document.getElementById('qr-label-sub').textContent = `Code: ${prog.code} • Time: ${prog.timeToComplete} • ${prog.frequency}`;
+            document.getElementById('qr-label-url').textContent = shortUrl;
+
+            const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|\?|$)/i.test(shortUrl);
+            document.getElementById('qr-localhost-warning').classList.toggle('hidden', !isLocalhost);
+
+            const qrContainer = document.getElementById('qr-canvas');
+            qrContainer.innerHTML = '';
+
+            new QRCode(qrContainer, {
+                text: shortUrl,
+                width: 200,
+                height: 200
+            });
+
+            document.getElementById('modal-qr').classList.remove('hidden');
+        }
+
+        function openAdminJobModal(jobId) {
+            const job = appData.jobs.find(j => j.id === jobId);
+            if (!job) return;
+            activeJobId = job.id;
+
+            document.getElementById('admin-modal-title').textContent = formatJobSentence(job);
+            document.getElementById('admin-modal-subtitle').textContent = `Code: ${job.code || '----'} • Status: ${job.status.toUpperCase()} • Time: ${job.timeToComplete || 'N/A'}`;
+
+            document.getElementById('input-pause-reason').value = job.pauseReason || '';
+            document.getElementById('input-pause-resume-date').value = job.resumeDate || '';
+            document.getElementById('input-cancel-reason').value = job.cancelReason || '';
+
+            ['pause-form', 'postpone-form', 'schedule-form', 'cancel-form'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+
+            const undertakeBox = document.getElementById('admin-undertake-box');
+            if (job.status === 'active' || job.status === 'completed') {
+                undertakeBox.classList.add('hidden');
+            } else {
+                undertakeBox.classList.remove('hidden');
+            }
+
+            document.getElementById('modal-admin-job').classList.remove('hidden');
+        }
+
+        function toggleSubForm(formId) {
+            ['pause-form', 'postpone-form', 'schedule-form', 'cancel-form'].forEach(id => {
+                if (id === formId) {
+                    document.getElementById(id).classList.toggle('hidden');
+                } else {
+                    document.getElementById(id).classList.add('hidden');
+                }
+            });
+        }
+
+        async function adminAction(newStatus, extraPayload = {}) {
+            if (!activeJobId) return;
+            await fetch(`/api/jobs/${activeJobId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus, ...extraPayload })
+            });
+            closeModal('modal-admin-job');
+            await fetchData();
+        }
+
+        async function submitPause() {
+            const reason = document.getElementById('input-pause-reason').value.trim();
+            const resumeDate = document.getElementById('input-pause-resume-date').value;
+            if (!reason) return alert('Please enter a reason for pausing this job.');
+            if (!resumeDate) return alert('Please select a resumption date.');
+            await adminAction('paused', { pauseReason: reason, resumeDate });
+        }
+
+        async function submitPostpone() {
+            const pct = parseInt(document.getElementById('input-postpone-pct').value, 10) || 0;
+            await adminAction('postponed', { completionPercentage: pct });
+        }
+
+        async function submitScheduleDate() {
+            const dateVal = document.getElementById('input-schedule-date').value;
+            if (!dateVal) return alert('Please pick a date.');
+            await adminAction('scheduled', { scheduledFor: dateVal });
+        }
+
+        async function submitCancel() {
+            const reason = document.getElementById('input-cancel-reason').value.trim();
+            if (!reason) return alert('Please enter a reason for cancelling.');
+            await adminAction('cancelled', { cancelReason: reason });
+        }
+
+        async function deleteJobForever() {
+            if (!activeJobId) return;
+            await fetch(`/api/jobs/${activeJobId}`, { method: 'DELETE' });
+            closeModal('modal-admin-job');
+            await fetchData();
+        }
+
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+services:
+  chore-app:
+    build: .
+    container_name: jade-todd-scheduler
+    environment:
+      - PORT=8182
+    ports:
+      - "8182:8182"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

@@ -1,0 +1,12 @@
+{
+  "name": "jade-todd-chore-scheduler",
+  "version": "1.0.0",
+  "description": "QR Code Chore & Job Scheduler for Jade and Todd",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
